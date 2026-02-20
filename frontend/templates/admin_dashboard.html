@@ -1,0 +1,392 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Cloud Security Monitoring</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        .ai-btn {
+            background: transparent;
+            border: 2px solid #00d4ff;
+            color: #00d4ff;
+            padding: 8px 18px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 10px;
+        }
+        .ai-btn:hover { background: #00d4ff22; }
+
+        .ai-modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .ai-modal-overlay.open { display: flex; }
+
+        .ai-modal {
+            background: #0d1b2a;
+            border: 1px solid #1e3a5f;
+            border-radius: 12px;
+            width: 560px;
+            max-width: 95vw;
+            max-height: 80vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 0 40px rgba(0,212,255,0.15);
+        }
+
+        .ai-modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 20px;
+            border-bottom: 1px solid #1e3a5f;
+        }
+        .ai-modal-header h3 { color: #00d4ff; margin: 0; font-size: 16px; }
+
+        .ai-close-btn {
+            background: none;
+            border: none;
+            color: #aaa;
+            font-size: 22px;
+            cursor: pointer;
+            line-height: 1;
+        }
+        .ai-close-btn:hover { color: #fff; }
+
+        .ai-chatbox {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            min-height: 300px;
+            max-height: 400px;
+        }
+
+        .ai-msg-user, .ai-msg-ai {
+            padding: 10px 14px;
+            border-radius: 10px;
+            max-width: 85%;
+            font-size: 14px;
+            line-height: 1.5;
+            word-wrap: break-word;
+        }
+        .ai-msg-user {
+            background: #1e3a5f;
+            color: #e0f0ff;
+            align-self: flex-end;
+        }
+        .ai-msg-ai {
+            background: #112233;
+            color: #c8e6ff;
+            align-self: flex-start;
+            border: 1px solid #1e3a5f;
+        }
+        .ai-msg-ai.thinking {
+            color: #557799;
+            font-style: italic;
+        }
+
+        .ai-input-row {
+            display: flex;
+            gap: 8px;
+            padding: 14px 20px;
+            border-top: 1px solid #1e3a5f;
+        }
+        .ai-input-row input {
+            flex: 1;
+            background: #112233;
+            border: 1px solid #1e3a5f;
+            color: #e0f0ff;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+        }
+        .ai-input-row input:focus { border-color: #00d4ff; }
+        .ai-send-btn {
+            background: #00d4ff;
+            color: #0a0f1e;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .ai-send-btn:hover { background: #00b8d9; }
+        .ai-send-btn:disabled { background: #336677; cursor: not-allowed; }
+    </style>
+</head>
+
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="container">
+            <div class="header-content">
+                <div class="logo">
+                    <span class="logo-icon">🛡️</span>
+                    <h1>Cloud Security Monitoring</h1>
+                </div>
+                <div class="header-info">
+                    <button class="ai-btn" onclick="openAI()">🤖 Security Assistant</button>
+                    <span class="status-badge status-active">● System Active</span>
+                    <span class="user-badge">Admin</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- AI Assistant Modal -->
+    <div class="ai-modal-overlay" id="ai-overlay" onclick="closeAIOnOverlay(event)">
+        <div class="ai-modal">
+            <div class="ai-modal-header">
+                <h3>🤖 AI Security Assistant</h3>
+                <button class="ai-close-btn" onclick="closeAI()">✕</button>
+            </div>
+            <div class="ai-chatbox" id="ai-chatbox">
+                <div class="ai-msg-ai">Hello! I'm your AI Security Assistant. Ask me about threats, attack types, or security recommendations.</div>
+            </div>
+            <div class="ai-input-row">
+                <input type="text" id="ai-input" placeholder="Ask about a threat or security issue..." onkeydown="if(event.key==='Enter') sendAI()">
+                <button class="ai-send-btn" id="ai-send-btn" onclick="sendAI()">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <div class="container">
+
+            <div class="page-header">
+                <h2>Security Operations Center</h2>
+                <button onclick="refreshData()" class="btn-refresh">🔄 Refresh Data</button>
+            </div>
+
+            <!-- Statistics Cards -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon stat-icon-blue">👥</div>
+                    <div class="stat-content">
+                        <div class="stat-label">Total Users Monitored</div>
+                        <div class="stat-value" id="total-users">0</div>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon stat-icon-red">⚠️</div>
+                    <div class="stat-content">
+                        <div class="stat-label">Active Threats</div>
+                        <div class="stat-value" id="total-threats">0</div>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon stat-icon-orange">🔥</div>
+                    <div class="stat-content">
+                        <div class="stat-label">High Risk Users</div>
+                        <div class="stat-value" id="high-risk-users">0</div>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon stat-icon-green">✓</div>
+                    <div class="stat-content">
+                        <div class="stat-label">Detection Rate</div>
+                        <div class="stat-value">98.5%</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Security Events -->
+            <div class="section-card">
+                <h3 class="section-title">🚨 Live Security Events</h3>
+                <div id="live-events">
+                    <p class="loading">Waiting for live events...</p>
+                </div>
+            </div>
+
+            <!-- Threat Distribution -->
+            <div class="section-card">
+                <h3 class="section-title">Detected Threat Types</h3>
+                <div id="threat-types" class="threat-badges">
+                    <span class="loading">Loading threat data...</span>
+                </div>
+            </div>
+
+            <!-- Users Table -->
+            <div class="section-card">
+                <div class="section-header">
+                    <h3 class="section-title">User Activity Overview</h3>
+                    <div class="search-box">
+                        <input type="text" id="search-input" placeholder="🔍 Search users..." onkeyup="filterUsers()">
+                    </div>
+                </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>User ID</th>
+                                <th>Total Logins</th>
+                                <th>Avg CPU Usage</th>
+                                <th>Network Out (MB)</th>
+                                <th>Threat Count</th>
+                                <th>Risk Level</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="users-tbody">
+                            <tr><td colspan="7" class="loading-row">Loading user data...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="container">
+            <p>&copy; 2024 AI-Based Cloud Security Monitoring System</p>
+        </div>
+    </footer>
+
+    <script>
+        let allUsers = [];
+
+        document.addEventListener("DOMContentLoaded", () => {
+            loadStatistics();
+            loadUsers();
+            initSocket();
+        });
+
+        async function loadStatistics() {
+            const res = await fetch("/api/statistics");
+            const data = await res.json();
+            if (data.success) {
+                document.getElementById("total-users").textContent = data.total_users;
+                document.getElementById("total-threats").textContent = data.total_threats;
+                displayThreatTypes(data.threat_distribution);
+            }
+        }
+
+        function displayThreatTypes(threats) {
+            const container = document.getElementById("threat-types");
+            if (!threats || Object.keys(threats).length === 0) {
+                container.innerHTML = "<span>No threats detected</span>";
+                return;
+            }
+            container.innerHTML = Object.entries(threats)
+                .map(([type, count]) => `<span class="threat-badge">${type} <b>${count}</b></span>`)
+                .join("");
+        }
+
+        async function loadUsers() {
+            const res = await fetch("/api/users");
+            const data = await res.json();
+            if (data.success) {
+                allUsers = data.users;
+                displayUsers(allUsers);
+                updateHighRiskCount(allUsers);
+            }
+        }
+
+        function displayUsers(users) {
+            const tbody = document.getElementById("users-tbody");
+            if (users.length === 0) {
+                tbody.innerHTML = "<tr><td colspan='7'>No users found</td></tr>";
+                return;
+            }
+            tbody.innerHTML = users.map(u => `
+                <tr onclick="viewUserDetails('${u.user_id}')">
+                    <td><b>${u.user_id}</b></td>
+                    <td>${u.login_count}</td>
+                    <td>${u.cpu_usage}%</td>
+                    <td>${u.network_out} MB</td>
+                    <td>${u.threat_count}</td>
+                    <td><span class="risk-badge risk-${u.risk_level.toLowerCase()}">${u.risk_level}</span></td>
+                    <td><button class="btn-view">View →</button></td>
+                </tr>
+            `).join("");
+        }
+
+        function updateHighRiskCount(users) {
+            document.getElementById("high-risk-users").textContent =
+                users.filter(u => u.risk_level === "High").length;
+        }
+
+        function filterUsers() {
+            const q = document.getElementById("search-input").value.toLowerCase();
+            displayUsers(allUsers.filter(u => u.user_id.toLowerCase().includes(q)));
+        }
+
+        function viewUserDetails(id) { window.location.href = `/user/${id}`; }
+        async function refreshData() { await loadStatistics(); await loadUsers(); }
+
+        // ── AI Assistant ──
+        function openAI() { document.getElementById("ai-overlay").classList.add("open"); }
+        function closeAI() { document.getElementById("ai-overlay").classList.remove("open"); }
+        function closeAIOnOverlay(e) { if (e.target.id === "ai-overlay") closeAI(); }
+
+        async function sendAI() {
+            const input = document.getElementById("ai-input");
+            const msg = input.value.trim();
+            if (!msg) return;
+
+            const chatbox = document.getElementById("ai-chatbox");
+            const sendBtn = document.getElementById("ai-send-btn");
+
+            chatbox.innerHTML += `<div class="ai-msg-user">${msg}</div>`;
+            input.value = "";
+            sendBtn.disabled = true;
+
+            const thinkingId = "thinking-" + Date.now();
+            chatbox.innerHTML += `<div class="ai-msg-ai thinking" id="${thinkingId}">⏳ Thinking...</div>`;
+            chatbox.scrollTop = chatbox.scrollHeight;
+
+            try {
+                const response = await fetch("/chat", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({message: msg})
+                });
+                const data = await response.json();
+                document.getElementById(thinkingId).remove();
+                chatbox.innerHTML += `<div class="ai-msg-ai">${data.reply}</div>`;
+            } catch (err) {
+                document.getElementById(thinkingId).remove();
+                chatbox.innerHTML += `<div class="ai-msg-ai" style="color:#ff6b6b">Error connecting to AI. Is Ollama running?</div>`;
+            }
+
+            sendBtn.disabled = false;
+            chatbox.scrollTop = chatbox.scrollHeight;
+        }
+
+        // ── Socket.IO ──
+        function initSocket() {
+            const socket = io();
+            socket.on("security_event", event => {
+                const container = document.getElementById("live-events");
+                if (container.querySelector(".loading")) container.innerHTML = "";
+                const div = document.createElement("div");
+                div.className = `event event-${event.severity}`;
+                div.innerHTML = `
+                    <b>${event.type.toUpperCase()}</b><br>
+                    User: ${event.user} | IP: ${event.ip} | Severity: ${event.severity}<br>
+                    ${event.message}<br>
+                    <small>${new Date(event.timestamp).toLocaleString()}</small>
+                `;
+                container.prepend(div);
+            });
+        }
+    </script>
+</body>
+</html>
